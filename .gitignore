@@ -1,0 +1,26 @@
+# Dependencies
+node_modules/
+
+# Production & Build outputs
+dist/
+build/
+.vercel/
+
+# Environment & Secret files
+.env
+.env.local
+.env.development
+.env.production
+.env.staging
+
+# Local SQLite Database & Logs
+*.db
+*.db-journal
+*.log
+npm-debug.log*
+
+# OS & Editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
