@@ -3,6 +3,25 @@ import React, { createContext, useState, useEffect, useContext, useRef } from 'r
 const AuthContext = createContext(null);
 const API_URL = import.meta.env.VITE_API_URL || '/api';
 
+// Helper for safe JSON fetching and error handling
+const safeJsonFetch = async (url, options = {}) => {
+  const res = await fetch(url, options);
+  const text = await res.text();
+  let data;
+  try {
+    data = text ? JSON.parse(text) : {};
+  } catch (e) {
+    if (!res.ok) {
+      throw new Error(`Server Error (${res.status}): ${res.statusText || 'Unexpected server response'}`);
+    }
+    throw new Error('Invalid JSON response format from server');
+  }
+  if (!res.ok) {
+    throw new Error(data.error || `Request failed with status ${res.status}`);
+  }
+  return data;
+};
+
 export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(null);
   const [token, setToken] = useState(localStorage.getItem('token') || null);
@@ -19,20 +38,19 @@ export const AuthProvider = ({ children }) => {
     const initAuth = async () => {
       if (token) {
         try {
-          const res = await fetch(`${API_URL}/auth/me`, {
+          const data = await safeJsonFetch(`${API_URL}/auth/me`, {
             headers: { Authorization: `Bearer ${token}` }
           });
-          const data = await res.json();
-          if (res.ok && data.user) {
+          if (data.user) {
             setUser(data.user);
             await getClockStatus(token);
             await fetchSettings(token);
           } else {
-            // Token expired or invalid
             logout();
           }
         } catch (err) {
           console.error('Auth initialization error:', err);
+          logout();
         }
       }
       setLoading(false);
@@ -44,8 +62,6 @@ export const AuthProvider = ({ children }) => {
   // Set up client-side inactivity tracking when user is logged in
   useEffect(() => {
     if (!user || user.role === 'Owner') {
-      // Inactivity timeout doesn't apply or log out Owner (primarily for employees)
-      // But let's apply to everyone except Owner for security
       if (checkIntervalRef.current) clearInterval(checkIntervalRef.current);
       return;
     }
@@ -69,7 +85,6 @@ export const AuthProvider = ({ children }) => {
       if (elapsed > msThreshold) {
         console.log(`User inactive for ${hoursThreshold} hours. Auto logging out...`);
         
-        // If clocked in, call clock out first to record attendance
         if (clockStatus.clockedIn) {
           try {
             await fetch(`${API_URL}/attendance/clock-out`, {
@@ -84,7 +99,7 @@ export const AuthProvider = ({ children }) => {
         logout();
         alert(`You have been logged out due to inactivity (${hoursThreshold} hours).`);
       }
-    }, 30000); // 30 seconds check
+    }, 30000);
 
     return () => {
       window.removeEventListener('mousemove', resetInactivity);
@@ -96,15 +111,12 @@ export const AuthProvider = ({ children }) => {
   }, [user, settings, clockStatus, token]);
 
   const login = async (email, password) => {
-    const res = await fetch(`${API_URL}/auth/login`, {
+    const data = await safeJsonFetch(`${API_URL}/auth/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ email, password })
     });
-    const data = await res.json();
-    if (!res.ok) {
-      throw new Error(data.error || 'Login failed');
-    }
+    
     localStorage.setItem('token', data.token);
     setToken(data.token);
     setUser(data.user);
@@ -124,16 +136,13 @@ export const AuthProvider = ({ children }) => {
   const getClockStatus = async (authToken = token) => {
     if (!authToken) return;
     try {
-      const res = await fetch(`${API_URL}/attendance/status`, {
+      const data = await safeJsonFetch(`${API_URL}/attendance/status`, {
         headers: { Authorization: `Bearer ${authToken}` }
       });
-      if (res.ok) {
-        const data = await res.json();
-        setClockStatus({
-          clockedIn: data.clockedIn,
-          activeLog: data.activeLog
-        });
-      }
+      setClockStatus({
+        clockedIn: data.clockedIn,
+        activeLog: data.activeLog
+      });
     } catch (err) {
       console.error('Failed to fetch clock status:', err);
     }
@@ -142,13 +151,10 @@ export const AuthProvider = ({ children }) => {
   const fetchSettings = async (authToken = token) => {
     if (!authToken) return;
     try {
-      const res = await fetch(`${API_URL}/settings`, {
+      const data = await safeJsonFetch(`${API_URL}/settings`, {
         headers: { Authorization: `Bearer ${authToken}` }
       });
-      if (res.ok) {
-        const data = await res.json();
-        setSettings(data);
-      }
+      setSettings(data);
     } catch (err) {
       console.error('Failed to fetch settings:', err);
     }
@@ -156,7 +162,7 @@ export const AuthProvider = ({ children }) => {
 
   const updateSetting = async (key, value) => {
     try {
-      const res = await fetch(`${API_URL}/settings`, {
+      const data = await safeJsonFetch(`${API_URL}/settings`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -164,13 +170,8 @@ export const AuthProvider = ({ children }) => {
         },
         body: JSON.stringify({ key, value })
       });
-      const data = await res.json();
-      if (res.ok) {
-        setSettings(prev => ({ ...prev, [key]: String(value) }));
-        return data;
-      } else {
-        throw new Error(data.error || 'Failed to update setting');
-      }
+      setSettings(prev => ({ ...prev, [key]: String(value) }));
+      return data;
     } catch (err) {
       console.error(err);
       throw err;
@@ -178,27 +179,19 @@ export const AuthProvider = ({ children }) => {
   };
 
   const clockIn = async () => {
-    const res = await fetch(`${API_URL}/attendance/clock-in`, {
+    const data = await safeJsonFetch(`${API_URL}/attendance/clock-in`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${token}` }
     });
-    const data = await res.json();
-    if (!res.ok) {
-      throw new Error(data.error || 'Failed to clock in');
-    }
     await getClockStatus();
     return data;
   };
 
   const clockOut = async () => {
-    const res = await fetch(`${API_URL}/attendance/clock-out`, {
+    const data = await safeJsonFetch(`${API_URL}/attendance/clock-out`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${token}` }
     });
-    const data = await res.json();
-    if (!res.ok) {
-      throw new Error(data.error || 'Failed to clock out');
-    }
     await getClockStatus();
     return data;
   };
