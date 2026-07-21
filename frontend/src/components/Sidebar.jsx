@@ -8,11 +8,14 @@ import {
   Clock, 
   Settings, 
   LogOut,
-  Sparkles
+  Sparkles,
+  Sun,
+  Moon,
+  Monitor
 } from 'lucide-react';
 
 const Sidebar = ({ currentView, setCurrentView }) => {
-  const { user, logout } = useAuth();
+  const { user, logout, theme, changeTheme } = useAuth();
   
   if (!user) return null;
 
@@ -25,10 +28,16 @@ const Sidebar = ({ currentView, setCurrentView }) => {
     { id: 'employees', name: 'Employees', icon: UserCircle2, roles: ['Owner', 'Team Lead', 'Employee'] },
     { id: 'goals', name: 'Goals', icon: Target, roles: ['Owner', 'Team Lead', 'Employee'] },
     { id: 'attendance', name: 'Attendance', icon: Clock, roles: ['Owner', 'Team Lead', 'Employee'] },
-    { id: 'settings', name: 'Settings', icon: Settings, roles: ['Owner'] },
+    { id: 'settings', name: 'Settings', icon: Settings, roles: ['Owner', 'Team Lead', 'Employee'] },
   ];
 
   const filteredItems = menuItems.filter(item => item.roles.includes(user.role));
+
+  const themeOptions = [
+    { id: 'dark', label: 'Dark', icon: Moon },
+    { id: 'light', label: 'Light', icon: Sun },
+    { id: 'default', label: 'Default', icon: Monitor },
+  ];
 
   return (
     <aside className="w-64 h-screen fixed left-0 top-0 glass-panel flex flex-col justify-between z-20 border-r border-slate-800">
@@ -92,13 +101,37 @@ const Sidebar = ({ currentView, setCurrentView }) => {
         </nav>
       </div>
 
-      {/* Log Out Box */}
-      <div className="p-4 border-t border-slate-800/60">
+      {/* Footer Controls: Theme Bar & Log Out */}
+      <div className="p-4 border-t border-slate-800/60 space-y-3">
+        {/* Quick Theme Switcher */}
+        <div className="p-1.5 rounded-xl bg-slate-900/60 border border-slate-800/80 flex items-center justify-between gap-1">
+          {themeOptions.map((opt) => {
+            const Icon = opt.icon;
+            const isSelected = theme === opt.id;
+            return (
+              <button
+                key={opt.id}
+                onClick={() => changeTheme(opt.id)}
+                title={`Switch to ${opt.label} Theme`}
+                className={`flex-1 py-1.5 flex items-center justify-center gap-1.5 rounded-lg text-xs font-semibold transition-all ${
+                  isSelected
+                    ? 'bg-indigo-600 text-white shadow-sm'
+                    : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/50'
+                }`}
+              >
+                <Icon className="h-3.5 w-3.5" />
+                <span>{opt.label}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Sign Out */}
         <button
           onClick={logout}
-          className="w-full flex items-center gap-3.5 px-4 py-3 rounded-xl text-sm font-medium text-rose-400 hover:bg-rose-500/10 hover:text-rose-300 transition-all duration-300"
+          className="w-full flex items-center gap-3.5 px-4 py-2.5 rounded-xl text-sm font-medium text-rose-400 hover:bg-rose-500/10 hover:text-rose-300 transition-all duration-300"
         >
-          <LogOut className="h-5 w-5" />
+          <LogOut className="h-4.5 w-4.5" />
           Sign Out
         </button>
       </div>

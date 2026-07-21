@@ -27,11 +27,26 @@ export const AuthProvider = ({ children }) => {
   const [token, setToken] = useState(localStorage.getItem('token') || null);
   const [loading, setLoading] = useState(true);
   const [clockStatus, setClockStatus] = useState({ clockedIn: false, activeLog: null });
-  const [settings, setSettings] = useState({ auto_logout_hours: '8' });
+  const [settings, setSettings] = useState({ auto_logout_hours: '8', theme: 'dark' });
+  const [theme, setTheme] = useState(localStorage.getItem('app_theme') || 'dark');
   
   // Track inactivity
   const lastActiveRef = useRef(Date.now());
   const checkIntervalRef = useRef(null);
+
+  // Apply theme to DOM documentElement
+  useEffect(() => {
+    const applyThemeToDOM = (selectedTheme) => {
+      let resolvedTheme = selectedTheme;
+      if (selectedTheme === 'default') {
+        const prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+        resolvedTheme = prefersDark ? 'dark' : 'light';
+      }
+      document.documentElement.setAttribute('data-theme', resolvedTheme);
+    };
+
+    applyThemeToDOM(theme);
+  }, [theme]);
 
   // Initialize and check status
   useEffect(() => {
@@ -148,6 +163,18 @@ export const AuthProvider = ({ children }) => {
     }
   };
 
+  const changeTheme = async (newTheme) => {
+    setTheme(newTheme);
+    localStorage.setItem('app_theme', newTheme);
+    if (user && user.role === 'Owner') {
+      try {
+        await updateSetting('theme', newTheme);
+      } catch (e) {
+        console.error('Failed to update theme in settings:', e);
+      }
+    }
+  };
+
   const fetchSettings = async (authToken = token) => {
     if (!authToken) return;
     try {
@@ -155,6 +182,9 @@ export const AuthProvider = ({ children }) => {
         headers: { Authorization: `Bearer ${authToken}` }
       });
       setSettings(data);
+      if (data.theme && !localStorage.getItem('app_theme')) {
+        setTheme(data.theme);
+      }
     } catch (err) {
       console.error('Failed to fetch settings:', err);
     }
@@ -203,6 +233,8 @@ export const AuthProvider = ({ children }) => {
       loading,
       clockStatus,
       settings,
+      theme,
+      changeTheme,
       login,
       logout,
       clockIn,
