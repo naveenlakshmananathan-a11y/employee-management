@@ -241,7 +241,20 @@ const initTablesAndSeed = () => {
 };
 
 // Initialize DB Engine
-initSqlJs().then((sql) => {
+let sqlJsConfig = {};
+try {
+  const { createRequire } = await import('module');
+  const require = createRequire(import.meta.url);
+  const wasmPath = require.resolve('sql.js/dist/sql-wasm.wasm');
+  if (fs.existsSync(wasmPath)) {
+    const wasmBinary = fs.readFileSync(wasmPath);
+    sqlJsConfig = { wasmBinary };
+  }
+} catch (e) {
+  // Default fallback loader
+}
+
+initSqlJs(sqlJsConfig).then((sql) => {
   SQL = sql;
   if (fs.existsSync(dbPath)) {
     try {
