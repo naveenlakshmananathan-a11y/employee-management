@@ -7,6 +7,60 @@ import { authenticateToken } from '../middleware/auth.js';
 const router = express.Router();
 const JWT_SECRET = process.env.JWT_SECRET || 'employee-management-super-secret-key-999';
 
+// Public Register/SignUp Endpoint
+router.post('/register', (req, res) => {
+  const { name, email, password, role } = req.body;
+
+  if (!name || !email || !password) {
+    return res.status(400).json({ error: 'Name, email, and password are required' });
+  }
+
+  const targetRole = (role === 'Team Lead' || role === 'Employee') ? role : 'Employee';
+
+  const hashedPassword = bcrypt.hashSync(password, 10);
+  const query = `
+    INSERT INTO users (name, email, password, role)
+    VALUES (?, ?, ?, ?)
+  `;
+
+  db.run(query, [name.trim(), email.trim(), hashedPassword, targetRole], function (err) {
+    if (err) {
+      if (err.message.includes('UNIQUE')) {
+        return res.status(400).json({ error: 'A user with this email already exists' });
+      }
+      console.error(err);
+      return res.status(500).json({ error: 'Database error' });
+    }
+
+    // Auto-login with generated JWT token
+    const token = jwt.sign(
+      {
+        id: this.lastID,
+        name: name.trim(),
+        email: email.trim(),
+        role: targetRole,
+        team_id: null,
+        team_name: null
+      },
+      JWT_SECRET,
+      { expiresIn: '24h' }
+    );
+
+    res.status(201).json({
+      message: 'Registered successfully',
+      token,
+      user: {
+        id: this.lastID,
+        name: name.trim(),
+        email: email.trim(),
+        role: targetRole,
+        team_id: null,
+        team_name: null
+      }
+    });
+  });
+});
+
 // Public Login Endpoint
 router.post('/login', (req, res) => {
   const { email, password } = req.body;

@@ -141,6 +141,22 @@ export const AuthProvider = ({ children }) => {
     return data.user;
   };
 
+  const register = async (name, email, password, role) => {
+    const data = await safeJsonFetch(`${API_URL}/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name, email, password, role })
+    });
+    
+    localStorage.setItem('token', data.token);
+    setToken(data.token);
+    setUser(data.user);
+    lastActiveRef.current = Date.now();
+    await getClockStatus(data.token);
+    await fetchSettings(data.token);
+    return data.user;
+  };
+
   const logout = () => {
     localStorage.removeItem('token');
     setToken(null);
@@ -236,6 +252,7 @@ export const AuthProvider = ({ children }) => {
       theme,
       changeTheme,
       login,
+      register,
       logout,
       clockIn,
       clockOut,
